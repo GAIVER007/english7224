@@ -489,7 +489,7 @@ export function bindTutorSocket(socket: TutorSocket, request: Request) {
   } as unknown as Peer;
   tutorHooks.open?.(peer);
   socket.onMessage((data) => void tutorHooks.message?.(peer, { text: () => data } as never));
-  socket.onClose(() => void tutorHooks.close?.(peer, {}));
+  socket.onClose(() => void (tutorHooks.close as (p: Peer) => unknown)?.(peer));
 }
 
 type WorkerSocket = WebSocket & { accept(): void };

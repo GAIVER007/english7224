@@ -153,7 +153,7 @@ async function insertRemote(target: SyncSession, state: AppState): Promise<boole
     .from("user_progress")
     .insert({
       user_id: target.id,
-      state: state as unknown as Json,
+      state: state as unknown as NonNullable<Json>,
       updated_at: nextTimestamp(),
     })
     .select("updated_at")
@@ -169,7 +169,7 @@ async function updateRemote(
   const { data, error } = await supabase
     .from("user_progress")
     .update({
-      state: state as unknown as Json,
+      state: state as unknown as NonNullable<Json>,
       updated_at: nextTimestamp(expectedUpdatedAt),
     })
     .eq("user_id", target.id)
