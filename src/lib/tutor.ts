@@ -114,6 +114,7 @@ export const clientCommand = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("mute"), muted: z.boolean() }),
   z.object({ type: z.literal("heartbeat") }),
+  z.object({ type: z.literal("ready") }),
   z.object({ type: z.literal("finish") }),
 ]);
 export const relayEvent = z.discriminatedUnion("type", [

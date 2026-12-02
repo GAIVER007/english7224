@@ -166,6 +166,8 @@ class TutorRelay {
   private readonly runId = crypto.randomUUID();
   private readonly coachingEventPrefix = this.runId + "-coach-";
   private coachingCommandCount = 0;
+  private greeted = false;
+  private readonly greetingId = this.runId + "-greet";
 
   constructor(private peer: Peer) {}
 
@@ -203,6 +205,16 @@ class TutorRelay {
       this.finishing = true;
       this.delegation?.abort();
       await this.live.close();
+    } else if (cmd.type === "ready") {
+      if (this.greeted) return;
+      this.greeted = true;
+      await this.live.send({
+        type: "session.instructions.append",
+        event_id: this.greetingId,
+        delegation_id: null,
+        content:
+          "Start now: greet Yuri warmly as Mira, name today's topic and ask one short opening question in English, then listen.",
+      });
     } else if (cmd.type === "heartbeat") {
       await this.live.send({ type: "gateway.heartbeat" });
     } else {
@@ -377,6 +389,18 @@ class TutorRelay {
         if (typeof commandId === "string" && commandId.startsWith(this.coachingEventPrefix))
           continue;
       }
+      if (
+        event.type === "session.instructions.appended" &&
+        "client_event_id" in event &&
+        event.client_event_id === this.greetingId
+      ) {
+        await this.live.send({
+          type: "session.commentary.append",
+          event_id: this.greetingId + "-go",
+          delegation_id: null,
+          content: "Begin the conversation now, following the instructions provided.",
+        });
+      }
       switch (event.type) {
         case "session.input_transcript.delta":
         case "session.output_transcript.delta": {
@@ -448,3 +472,50 @@ export const tutorHooks = defineHooks({
     void calls.get(peer)?.stop();
   },
 });
+
+type TutorSocket = {
+  send(data: string): void;
+  close(code?: number): void;
+  onMessage(handler: (data: string) => void): void;
+  onClose(handler: () => void): void;
+};
+
+/** Connects a browser WebSocket (Cloudflare or Vite dev) to the tutor relay. */
+export function bindTutorSocket(socket: TutorSocket, request: Request) {
+  const peer = {
+    send: (data: string) => socket.send(data),
+    close: (code?: number) => socket.close(code),
+    request,
+  } as unknown as Peer;
+  tutorHooks.open?.(peer);
+  socket.onMessage((data) => void tutorHooks.message?.(peer, { text: () => data } as never));
+  socket.onClose(() => void tutorHooks.close?.(peer, {}));
+}
+
+type WorkerSocket = WebSocket & { accept(): void };
+declare const WebSocketPair: { new (): { 0: WorkerSocket; 1: WorkerSocket } };
+
+export function handleTutorRequest(request: Request): Response {
+  const origin = request.headers.get("origin");
+  if (origin !== null && origin !== new URL(request.url).origin)
+    return new Response("Origin rejected", { status: 403 });
+  if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
+    return new Response("WebSocket required", { status: 426 });
+  const pair = new WebSocketPair();
+  const server = pair[1];
+  server.accept();
+  bindTutorSocket(
+    {
+      send: (d) => server.send(d),
+      close: (c) => {
+        try {
+          server.close(c ?? 1000);
+        } catch {}
+      },
+      onMessage: (h) => server.addEventListener("message", (e) => h(String(e.data))),
+      onClose: (h) => server.addEventListener("close", h),
+    },
+    request,
+  );
+  return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+}

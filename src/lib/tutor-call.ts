@@ -181,14 +181,19 @@ export class TutorCall {
     this.startedAt = Date.now();
     this.phase = "active";
     this.callbacks.phase("active");
-    this.pulse = setInterval(() => {
+    const beat = () => {
       if (
         this.peer?.connectionState === "connected" &&
         this.channel?.readyState === "open" &&
         this.socket?.readyState === WebSocket.OPEN
       )
         this.socket.send(JSON.stringify({ type: "heartbeat" }));
-    }, 10000);
+    };
+    // The voice session ends 5 s after the last heartbeat, so pulse every second.
+    beat();
+    if (this.socket?.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify({ type: "ready" }));
+    this.pulse = setInterval(beat, 1000);
   }
 
   private startupError() {
