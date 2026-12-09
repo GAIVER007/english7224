@@ -1,10 +1,14 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode, type ComponentType, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
+import { videoKinds } from "@/lib/video-homework";
 import { getAppState, resetAppState } from "@/lib/store";
 
 const fixture = vi.hoisted(() => ({
+  generateVideo: vi.fn(),
+  gradeVideo: vi.fn(),
+  navigate: vi.fn(),
   ask: vi.fn(),
   voice: vi.fn(),
   start: vi.fn(),
@@ -27,6 +31,10 @@ vi.mock("@/integrations/supabase/client", () => ({
 vi.mock("@/lib/tutor-audio.functions", () => ({
   transcribeTutorMessage: vi.fn(),
   voiceTutorReply: fixture.voice,
+}));
+vi.mock("@/lib/video-homework.functions", () => ({
+  makeVideoHomework: fixture.generateVideo,
+  checkVideoHomework: fixture.gradeVideo,
 }));
 vi.mock("@/lib/tutor-written.functions", () => ({ askWrittenTutor: fixture.ask }));
 vi.mock("@/lib/cloud-sync", () => ({ ownsLocalProgress: () => true }));
@@ -80,6 +88,7 @@ vi.mock("@/lib/tutor-call", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({
     options,
+    useNavigate: () => fixture.navigate,
     useSearch: () => ({ tutor: { topic: "Работа", level: "B2" } }),
   }),
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
@@ -286,4 +295,72 @@ it("opens the selected exercise once after a Live refusal and preserves the draf
   });
   expect(fixture.ask).toHaveBeenCalledTimes(2);
   expect(fixture.voice).toHaveBeenCalledOnce();
+});
+
+it("creates video homework, shares drafts with Mira, and replaces a grade only after the edited answers are checked", async () => {
+  const video = {
+    title: "В зоопарке",
+    summary: "A visitor describes elephants.",
+    url: "https://example.org/video",
+    level: "A2",
+    source: "notes",
+    exercises: videoKinds.map((kind) => ({
+      kind,
+      prompt: "Question about " + kind,
+      evidence: "long trunks",
+      criteria: "Explain in your own words.",
+    })),
+  };
+  const feedback = videoKinds.map((kind) => ({
+    kind,
+    points: 2,
+    explanation: "Correct " + kind,
+    suggestion: "Try a longer sentence.",
+  }));
+  fixture.generateVideo.mockResolvedValueOnce({ video });
+  render(<Page />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  click("Задание по видео");
+  fireEvent.change(screen.getByLabelText("Ссылка на видео"), { target: { value: video.url } });
+  click("Создать домашнее задание");
+  expect(
+    await screen.findByText("Для этой ссылки добавьте субтитры или краткий пересказ."),
+  ).toBeVisible();
+  expect(fixture.generateVideo).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText(/Субтитры или краткий пересказ/), {
+    target: { value: "Elephants have long trunks." },
+  });
+  fireEvent.change(screen.getByLabelText("Уровень видеоурока"), { target: { value: "A2" } });
+  click("Создать домашнее задание");
+  const book = within(await screen.findByRole("region", { name: "Тетрадь по видео" }));
+  const fields = book.getAllByRole("textbox");
+  expect(fields).toHaveLength(5);
+  expect(fixture.navigate).toHaveBeenCalledWith({
+    replace: true,
+    search: { tutor: { topic: "Работа", level: "A2", assignmentId: expect.any(String) } },
+  });
+  const check = book.getByRole("button", { name: "Проверить все ответы" });
+  expect(check).toBeDisabled();
+  fields.forEach((field, i) => fireEvent.change(field, { target: { value: "Answer " + i } }));
+  fixture.gradeVideo
+    .mockResolvedValueOnce({ error: "Повторите проверку." })
+    .mockResolvedValue({ feedback });
+  fireEvent.click(check);
+  expect(await book.findByText("Повторите проверку.")).toBeVisible();
+  fireEvent.click(check);
+  expect(await book.findByText("Результат проверки — 10 из 10")).toBeVisible();
+  expect(book.getByText("Correct vocabulary")).toBeVisible();
+  const id = Object.keys(getAppState().teacherAssignments!)[0]!;
+  expect(getAppState().teacherAssignments![id]!.writtenPages?.[1]?.draft).toBe("Answer 1");
+  fireEvent.change(fields[1]!, { target: { value: "Updated answer" } });
+  expect(book.queryByText("Результат проверки — 10 из 10")).toBeNull();
+  expect(book.getByText(/Ответы изменились/)).toBeVisible();
+  fireEvent.click(check);
+  expect(await book.findByText("Результат проверки — 10 из 10")).toBeVisible();
+  expect(fixture.gradeVideo.mock.lastCall?.[0].data.answers[1]).toBe("Updated answer");
+  cleanup();
+  render(<Page />);
+  fireEvent.change(screen.getByLabelText("Материал занятия"), { target: { value: id } });
+  expect(screen.getByText("Результат проверки — 10 из 10")).toBeVisible();
+  expect(screen.getByDisplayValue("Updated answer")).toBeVisible();
 });

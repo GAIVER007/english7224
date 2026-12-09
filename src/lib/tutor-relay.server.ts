@@ -510,7 +510,9 @@ export function handleTutorRequest(request: Request): Response {
       close: (c) => {
         try {
           server.close(c ?? 1000);
-        } catch {}
+        } catch {
+          // The peer may already have closed the socket.
+        }
       },
       onMessage: (h) => server.addEventListener("message", (e) => h(String(e.data))),
       onClose: (h) => server.addEventListener("close", h),

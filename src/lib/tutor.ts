@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { videoHomework } from "./video-homework";
+import { tutorLevels, writtenMessageLimit } from "./tutor-settings";
+export { tutorLevels, writtenMessageLimit };
 
 export const tutorTopics = ["Знакомство", "Путешествие", "Работа", "Свободный разговор"] as const;
-export const tutorLevels = ["A0", "A1", "A2", "B1", "B2", "C1"] as const;
 export const tutorSettings = z.object({
   topic: z.enum(tutorTopics),
   level: z.enum(tutorLevels),
@@ -13,7 +15,6 @@ export const assignmentMaterial = z.object({
   text: z.string().trim().min(1).max(assignmentTextLimit),
 });
 const resumeFrom = z.string().trim().max(320);
-export const writtenMessageLimit = 1600;
 export const writtenHistoryLimit = 8;
 export const writtenExchange = z.object({
   question: z.string().min(1).max(writtenMessageLimit),
@@ -21,7 +22,10 @@ export const writtenExchange = z.object({
   lessonStart: z.literal(true).optional(),
 });
 export type WrittenExchange = z.infer<typeof writtenExchange>;
-const callAssignment = assignmentMaterial.extend({
+export const discussionMaterial = assignmentMaterial.extend({
+  videoNotes: z.string().max(5000).optional(),
+});
+const callAssignment = discussionMaterial.extend({
   resumeFrom: resumeFrom.optional(),
   workbook: z
     .object({
@@ -40,6 +44,7 @@ export const writtenPage = z.object({
 export type WrittenPage = z.infer<typeof writtenPage>;
 export const teacherAssignment = assignmentMaterial.extend({
   createdAt: z.number().int().nonnegative(),
+  video: videoHomework.optional(),
   done: z.boolean(),
   writtenStep: z.number().int().nonnegative().optional(),
   writtenAt: z.number().int().nonnegative().optional(),
@@ -50,7 +55,7 @@ export type TeacherAssignment = z.infer<typeof teacherAssignment>;
 export type AssignmentMaterial = z.infer<typeof assignmentMaterial>;
 const tutorSelection = tutorSettings.extend({ assignmentId: z.string().uuid().optional() });
 export type TutorSelection = z.infer<typeof tutorSelection>;
-const tutorDestination = tutorSelection.extend({ mode: z.literal("written").optional() });
+const tutorDestination = tutorSelection.extend({ mode: z.enum(["written", "video"]).optional() });
 export type TutorDestination = z.infer<typeof tutorDestination>;
 
 export const lessonNotes = z.object({

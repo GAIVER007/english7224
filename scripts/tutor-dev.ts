@@ -7,7 +7,9 @@ function toRequest(req: IncomingMessage) {
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers))
     for (const item of Array.isArray(v) ? v : v === undefined ? [] : [v]) headers.append(k, item);
-  return new Request(new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`), { headers });
+  return new Request(new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`), {
+    headers,
+  });
 }
 
 export function tutorDev(): Plugin {

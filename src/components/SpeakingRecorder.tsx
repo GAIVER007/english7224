@@ -11,6 +11,7 @@ interface SpeakingRecorderProps {
   model?: string;
   onRecorded?: (seconds: number) => void;
   onSend?: (recording: Blob) => Promise<boolean>;
+  transcriptionOnly?: boolean;
   busy?: boolean;
   onStart?: () => void;
 }
@@ -39,6 +40,7 @@ export function SpeakingRecorder({
   model,
   onRecorded,
   onSend,
+  transcriptionOnly = false,
   busy,
   onStart,
 }: SpeakingRecorderProps) {
@@ -264,12 +266,14 @@ export function SpeakingRecorder({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className="text-lg font-bold">
-            {onSend ? "Голосовое сообщение для Mira" : "Запишите свой ответ"}
+            {onSend && !transcriptionOnly ? "Голосовое сообщение для Mira" : "Запишите свой ответ"}
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            {onSend
-              ? "Запишите до двух минут и отправьте. Mira ответит голосом."
-              : "До 2 минут. Аудио остаётся только на этом экране и не отправляется в интернет."}
+            {transcriptionOnly
+              ? "Запишите до двух минут. Проверьте расшифровку и добавьте её в ответ."
+              : onSend
+                ? "Запишите до двух минут и отправьте. Mira ответит голосом."
+                : "До 2 минут. Аудио остаётся только на этом экране и не отправляется в интернет."}
           </p>
         </div>
         {status === "recording" && (
@@ -284,9 +288,11 @@ export function SpeakingRecorder({
 
       {!supported ? (
         <p className="mt-4 rounded-xl bg-muted p-4 text-sm" role="status">
-          {onSend
-            ? "Запись звука недоступна в этом браузере. Можно написать Mira ниже."
-            : "Запись звука недоступна в этом браузере. Произнесите ответ вслух и сравните его с образцом ниже."}
+          {transcriptionOnly
+            ? "Запись звука недоступна в этом браузере. Введите ответ в поле упражнения."
+            : onSend
+              ? "Запись звука недоступна в этом браузере. Можно написать Mira ниже."
+              : "Запись звука недоступна в этом браузере. Произнесите ответ вслух и сравните его с образцом ниже."}
         </p>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -354,7 +360,7 @@ export function SpeakingRecorder({
                 }
               }}
             >
-              Отправить запись Mira
+              {transcriptionOnly ? "Получить расшифровку" : "Отправить запись Mira"}
             </button>
           )}
         </div>

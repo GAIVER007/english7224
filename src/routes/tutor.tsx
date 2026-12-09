@@ -24,6 +24,7 @@ function TutorPage() {
   const { state, update, ready } = useAppState();
   const call = useTutorCall();
   const { tutor } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const [selectedTopic, setTopic] = useState<TutorSettings["topic"]>();
   const topic = selectedTopic ?? tutor?.topic ?? tutorTopics[0];
   const [selectedLevel, setLevel] = useState<TutorSettings["level"]>();
@@ -41,6 +42,15 @@ function TutorPage() {
     [state.tutorLessons],
   );
   const recent = recentHomework(state.teacherAssignments, history);
+  function selectHomework(id: string, videoLevel?: TutorSettings["level"], mode?: "written") {
+    const next = { ...(id && { assignmentId: id }), ...(mode && { mode }) };
+    setChoice(next);
+    if (videoLevel) setLevel(videoLevel);
+    void navigate({
+      search: { tutor: { topic, level: videoLevel ?? level, ...next } },
+      replace: true,
+    });
+  }
   return (
     <main className="app-shell space-y-6">
       <Link to="/" className="inline-flex items-center gap-2">
@@ -62,13 +72,18 @@ function TutorPage() {
         <TeacherHomework
           selectedId={assignmentId}
           recentId={recent?.id}
-          onSelect={(id) => setChoice({ assignmentId: id })}
+          openVideo={destination?.mode === "video"}
+          userId={call.userId}
+          online={call.online}
+          level={level}
+          onSelect={selectHomework}
           onResume={() => {
             if (recent)
-              setChoice({
-                assignmentId: recent.id,
-                ...(recent.written && { mode: "written" as const }),
-              });
+              selectHomework(
+                recent.id,
+                state.teacherAssignments?.[recent.id]?.video?.level,
+                recent.written ? "written" : undefined,
+              );
           }}
           disabled={busy}
         />

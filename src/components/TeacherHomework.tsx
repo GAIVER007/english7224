@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { BookOpen, FilePlus2 } from "lucide-react";
+import { BookOpen, FilePlus2, Video } from "lucide-react";
+import { VideoHomeworkForm, VideoWorksheet } from "./VideoHomework";
+import { videoWorksheet, type VideoHomework, type VideoLevel } from "@/lib/video-homework";
 import { useAppState } from "@/lib/store";
 import {
   assignmentMaterial,
@@ -111,15 +113,23 @@ export function TeacherHomework({
   onResume,
   recentId,
   disabled,
+  userId,
+  online,
+  level,
+  openVideo,
 }: {
   selectedId: string;
   recentId: string | undefined;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, level?: VideoLevel) => void;
   onResume: () => void;
   disabled: boolean;
+  userId: string | undefined;
+  online: boolean;
+  level: VideoLevel;
+  openVideo: boolean;
 }) {
   const { state, update, ready } = useAppState();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"document" | "video" | null>(openVideo ? "video" : null);
   const entries = Object.entries(state.teacherAssignments ?? {}).sort(
     ([, a], [, b]) => b.createdAt - a.createdAt,
   );
@@ -131,12 +141,12 @@ export function TeacherHomework({
     [state.tutorLessons, selectedId],
   );
 
-  function save(material: AssignmentMaterial) {
+  function save(material: AssignmentMaterial, video?: VideoHomework) {
     const id = crypto.randomUUID();
-    const assignment = { ...material, createdAt: Date.now(), done: false };
+    const assignment = { ...material, ...(video && { video }), createdAt: Date.now(), done: false };
     update((s) => ({ ...s, teacherAssignments: { ...s.teacherAssignments, [id]: assignment } }));
-    onSelect(id);
-    setAdding(false);
+    onSelect(id, video?.level);
+    setAdding(null);
   }
 
   return (
@@ -148,7 +158,10 @@ export function TeacherHomework({
           <select
             className="mt-1 block w-full rounded-lg border p-2"
             value={selectedId}
-            onChange={(e) => onSelect(e.target.value)}
+            onChange={(e) => {
+              setAdding(null);
+              onSelect(e.target.value, state.teacherAssignments?.[e.target.value]?.video?.level);
+            }}
           >
             <option value="">Разговор по теме</option>
             {selectedId && !selected && <option value={selectedId}>Задание недоступно</option>}
@@ -178,15 +191,26 @@ export function TeacherHomework({
               </p>
             </div>
           )}
-          <details key={selectedId} className="rounded-xl bg-muted p-3">
-            <summary className="cursor-pointer">
-              <BookOpen aria-hidden="true" size={16} className="mr-2 inline" />
-              Текст задания
-            </summary>
-            <p className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap break-words">
-              {selected.text}
-            </p>
-          </details>
+          {selected.video ? (
+            <VideoWorksheet
+              key={JSON.stringify([userId, selectedId])}
+              assignmentId={selectedId}
+              item={selected}
+              video={selected.video}
+              userId={userId}
+              online={online}
+            />
+          ) : (
+            <details key={selectedId} className="rounded-xl bg-muted p-3">
+              <summary className="cursor-pointer">
+                <BookOpen aria-hidden="true" size={16} className="mr-2 inline" />
+                Текст задания
+              </summary>
+              <p className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap break-words">
+                {selected.text}
+              </p>
+            </details>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -211,13 +235,28 @@ export function TeacherHomework({
           </label>
         </div>
       )}
-      {adding ? (
-        <HomeworkDraft onSave={save} onCancel={() => setAdding(false)} />
+      {adding === "video" ? (
+        <VideoHomeworkForm
+          key={userId ?? "guest"}
+          userId={userId}
+          online={online}
+          level={level}
+          onSave={(video) => save({ title: video.title, text: videoWorksheet(video) }, video)}
+          onCancel={() => setAdding(null)}
+        />
+      ) : adding === "document" ? (
+        <HomeworkDraft onSave={save} onCancel={() => setAdding(null)} />
       ) : (
-        <button className="btn-ghost" type="button" onClick={() => setAdding(true)}>
-          <FilePlus2 aria-hidden="true" size={17} />
-          Добавить задание
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-ghost" type="button" onClick={() => setAdding("document")}>
+            <FilePlus2 aria-hidden="true" size={17} />
+            Добавить задание
+          </button>
+          <button className="btn-ghost" type="button" onClick={() => setAdding("video")}>
+            <Video aria-hidden="true" size={17} />
+            Задание по видео
+          </button>
+        </div>
       )}
     </fieldset>
   );

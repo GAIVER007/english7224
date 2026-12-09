@@ -8,6 +8,7 @@ import {
   PencilLine,
   Sparkles,
   Trophy,
+  Video,
   Zap,
 } from "lucide-react";
 import { CoursePath } from "@/components/CoursePath";
@@ -40,6 +41,13 @@ function Home() {
         Готовим твою тренировку…
       </main>
     );
+  const videoSearch = {
+    tutor: {
+      topic: "Свободный разговор" as const,
+      level: state.pathway?.selected ?? state.level ?? "A1",
+      mode: "video" as const,
+    },
+  };
   if (!state.level)
     return (
       <main className="app-shell focus-shell">
@@ -67,6 +75,9 @@ function Home() {
         </div>
         <Link to="/tutor" className="btn-ghost">
           Разговор с Mira
+        </Link>
+        <Link to="/tutor" search={videoSearch} className="btn-ghost">
+          Задание по видео
         </Link>
         <Link to="/account" className="btn-ghost">
           Войти в аккаунт
@@ -141,6 +152,16 @@ function Home() {
             <div>
               <h3>Разговор с Mira</h3>
               <p>Практика с голосовым репетитором</p>
+            </div>
+            <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+          <Link to="/tutor" search={videoSearch} className="training-tool">
+            <span className="course-icon">
+              <Video size={24} aria-hidden="true" />
+            </span>
+            <div>
+              <h3>Задание по видео</h3>
+              <p>Пять упражнений по ролику и проверка ответов</p>
             </div>
             <ArrowRight size={18} aria-hidden="true" />
           </Link>

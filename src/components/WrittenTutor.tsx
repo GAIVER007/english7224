@@ -17,7 +17,12 @@ import {
   type TutorSelection,
   type WrittenPage,
 } from "@/lib/tutor";
-import { worksheet, type LessonOpening, type TakeLessonOpening } from "@/lib/tutor-written";
+import {
+  assignmentForDiscussion,
+  worksheet,
+  type LessonOpening,
+  type TakeLessonOpening,
+} from "@/lib/tutor-written";
 import { askWrittenTutor } from "@/lib/tutor-written.functions";
 
 type Props = {
@@ -229,7 +234,7 @@ function WrittenConversation({
           level: selection.level,
           userId,
           step,
-          assignment: assignment && { title: assignment.title, text: assignment.text },
+          assignment: assignment && assignmentForDiscussion(assignment, step),
           history: page.exchanges.slice(-4),
           question,
           ...(spoken && { spoken: true as const }),

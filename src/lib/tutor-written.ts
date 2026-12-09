@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  assignmentMaterial,
+  discussionMaterial,
   hasTutorNotes,
   tutorSettings,
   writtenExchange,
@@ -25,7 +25,7 @@ export const writtenRequest = tutorSettings.extend({
   userId: z.string().uuid(),
   spoken: z.literal(true).optional(),
   opening: lessonOpening.optional(),
-  assignment: assignmentMaterial.optional(),
+  assignment: discussionMaterial.optional(),
   step: z.number().int().nonnegative(),
   history: z.array(writtenExchange).max(4),
   question: z.string().trim().min(1).max(writtenMessageLimit),
@@ -70,12 +70,32 @@ export function recentHomework(
   return recent;
 }
 
+export function assignmentForDiscussion(
+  assignment: TeacherAssignment,
+  step?: number,
+): z.infer<typeof discussionMaterial> {
+  const material = { title: assignment.title, text: assignment.text };
+  const video = assignment.video;
+  if (!video) return material;
+  const evidence = video.exercises.flatMap((task, i) =>
+    step === undefined || i === step ? [i + 1 + ". " + task.evidence] : [],
+  );
+  const index = step ?? assignment.writtenStep ?? 0;
+  const review = video.review;
+  const feedback = review?.feedback[index];
+  if (feedback && review?.answers[index] === assignment.writtenPages?.[index]?.draft.trim())
+    evidence.push(
+      `Проверка упражнения ${index + 1}: ${feedback.points}/2. ${feedback.explanation} ${feedback.suggestion}`,
+    );
+  return { ...material, videoNotes: evidence.join("\n") };
+}
+
 export function assignmentForCall(
   assignment: TeacherAssignment,
   lastVoiceAt?: number,
   checkpoint?: string,
 ): CallAssignment {
-  const material = { title: assignment.title, text: assignment.text };
+  const material = assignmentForDiscussion(assignment);
   const at = writtenActivity(assignment);
   if (at === undefined || (lastVoiceAt !== undefined && lastVoiceAt >= at))
     return { ...material, ...(checkpoint && { resumeFrom: checkpoint }) };
