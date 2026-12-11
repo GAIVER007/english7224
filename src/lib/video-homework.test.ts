@@ -4,6 +4,7 @@ import { createInitialState } from "./store";
 import { mergeAppStates } from "./sync-merge";
 import { assignmentForCall, assignmentForDiscussion, worksheet } from "./tutor-written";
 import {
+  appendVideoCompletionChunk,
   generatedVideoLesson,
   sameVideoAnswers,
   videoAttachment,
@@ -29,6 +30,18 @@ const feedback = videoKinds.map((kind) => ({
 }));
 const answers = videoKinds.map((kind) => "Answer for " + kind);
 const id = "8fc2381e-4b3a-44e3-89e0-772fc313d8b0";
+it("assembles complete streamed model output from ordered text chunks", () => {
+  const chunks = [
+    { choices: [{ delta: { content: '{"title":' } }] },
+    { choices: [{ delta: { content: '"At the zoo",' } }] },
+    { choices: [{ delta: { content: null } }] },
+    { choices: [{ delta: { content: '"summary":"A visit"}' } }] },
+  ];
+  expect(chunks.reduce(appendVideoCompletionChunk, "")).toBe(
+    '{"title":"At the zoo","summary":"A visit"}',
+  );
+});
+
 it("only attaches recognized media and retains other HTTPS sources for caption-based lessons", () => {
   const url = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
   for (const link of [

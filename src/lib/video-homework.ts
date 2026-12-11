@@ -43,6 +43,14 @@ export const generatedVideoLesson = z.object({
   exercises: z.array(exercise).length(videoKinds.length).transform(inLessonOrder),
 });
 export const videoFeedback = z.array(feedback).length(videoKinds.length).transform(inLessonOrder);
+
+export function appendVideoCompletionChunk(
+  content: string,
+  chunk: { choices: readonly { delta: { content?: string | null } }[] },
+) {
+  return content + chunk.choices.map((choice) => choice.delta.content ?? "").join("");
+}
+
 const answers = z
   .array(z.string().trim().min(1).max(writtenMessageLimit))
   .length(videoKinds.length);

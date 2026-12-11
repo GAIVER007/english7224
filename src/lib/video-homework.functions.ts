@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
-import { generateChatCompletion, GatewayError } from "@lovable.dev/ai-gateway";
+import { streamChatCompletion, GatewayError } from "@lovable.dev/ai-gateway";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
+  appendVideoCompletionChunk,
   generatedVideoLesson,
   videoAttachment,
   videoFeedback,
@@ -12,24 +12,34 @@ import {
 
 function serviceError(error: unknown, fallback: string) {
   if (error instanceof GatewayError) {
+    console.error("[Mira] Video homework Gateway failure", {
+      code: error.code,
+      httpStatus: error.httpStatus,
+      outcome: error.outcome,
+      ids: error.ids,
+    });
+    if (error.outcome === "unknown")
+      return "Сервис мог обработать запрос, но ответ не дошёл. Проверьте, появилось ли задание, прежде чем запускать его снова.";
     if (error.code === "rate_limited") return "Mira сейчас занята. Повторите чуть позже.";
     if (error.code === "payment_required")
       return "Для этой операции нужно пополнить баланс Lovable AI.";
-    if (
-      error.code === "authentication_error" ||
-      error.code === "permission_denied" ||
-      error.code === "configuration_error"
-    )
-      return "Проверьте ключ и доступ проекта к модели в Lovable AI.";
+    if (error.code === "permission_denied")
+      return error.remote?.code
+        ? `Нет доступа к модели обработки видео (${error.remote.code}). Проверьте доступность модели в настройках AI.`
+        : "Рабочее пространство не имеет доступа к модели обработки видео. Проверьте её доступность в настройках AI.";
+    if (error.code === "authentication_error" || error.code === "configuration_error")
+      return "Сервис AI не настроен для этого проекта. Проверьте его подключение в настройках.";
   }
   return fallback;
 }
 
 // Both operations validate the model's JSON before returning any lesson or grade to the learner.
 async function videoResponse(instructions: string, input: string, media?: string) {
-  const result = await generateChatCompletion(
-    {
-      model: "google/gemini-2.5-flash",
+  let content = "";
+  let runId: string | undefined;
+  try {
+    const stream = await streamChatCompletion({
+      model: "google/gemini-3.8-flash",
       messages: [
         { role: "system", content: instructions },
         {
@@ -44,11 +54,21 @@ async function videoResponse(instructions: string, input: string, media?: string
       ],
       response_format: { type: "json_object" },
       max_tokens: 6000,
-    },
-    { maxRetries: 0, signal: AbortSignal.any([getRequest().signal, AbortSignal.timeout(90000)]) },
-  );
-  const content = result.choices[0]?.message.content;
-  if (typeof content !== "string") throw Error("Missing video lesson response");
+    });
+    runId = stream.runId;
+    for await (const chunk of stream) content = appendVideoCompletionChunk(content, chunk);
+  } catch (error) {
+    if (error instanceof GatewayError)
+      console.error("[Mira] Video homework stream failed", {
+        code: error.code,
+        httpStatus: error.httpStatus,
+        outcome: error.outcome,
+        runId,
+        ids: error.ids,
+      });
+    throw error;
+  }
+  if (!content) throw Error("Missing video lesson response");
   return JSON.parse(content) as unknown;
 }
 
