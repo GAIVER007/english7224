@@ -24,6 +24,7 @@ export const writtenExchange = z.object({
 export type WrittenExchange = z.infer<typeof writtenExchange>;
 export const discussionMaterial = assignmentMaterial.extend({
   videoNotes: z.string().max(5000).optional(),
+  sourceText: z.string().trim().min(1).max(assignmentTextLimit).optional(),
 });
 const callAssignment = discussionMaterial.extend({
   resumeFrom: resumeFrom.optional(),
@@ -44,6 +45,7 @@ export const writtenPage = z.object({
 export type WrittenPage = z.infer<typeof writtenPage>;
 export const teacherAssignment = assignmentMaterial.extend({
   createdAt: z.number().int().nonnegative(),
+  sourceText: z.string().trim().min(1).max(assignmentTextLimit).optional(),
   video: videoHomework.optional(),
   done: z.boolean(),
   writtenStep: z.number().int().nonnegative().optional(),

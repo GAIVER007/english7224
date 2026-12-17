@@ -74,7 +74,11 @@ export function assignmentForDiscussion(
   assignment: TeacherAssignment,
   step?: number,
 ): z.infer<typeof discussionMaterial> {
-  const material = { title: assignment.title, text: assignment.text };
+  const material = {
+    title: assignment.title,
+    text: assignment.text,
+    ...(assignment.sourceText && { sourceText: assignment.sourceText }),
+  };
   const video = assignment.video;
   if (!video) return material;
   const evidence = video.exercises.flatMap((task, i) =>
